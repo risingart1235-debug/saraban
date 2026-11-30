@@ -77,6 +77,36 @@ class LeaveTests(unittest.TestCase):
             self.assertEqual(r.status_code, 400)
         self.assertEqual(self.store.rows, [])
 
+    # ---- เรื่องทั่วไป: พิมพ์ ที่/จาก/เรื่อง เอง ----
+    def test_general_registers_what_was_typed(self):
+        r = self.web.post("/api/general/save", json={
+            "doc_no": " สก 81201/45 ", "sender": "อบต.โพนทอง",
+            "doc_title": "ขอความอนุเคราะห์\nใช้สถานที่", "doc_date": "2026-11-27"})
+        self.assertEqual(r.status_code, 200, r.text)
+        d = r.json()
+        self.assertEqual(d["receipt_no"], "๑๒๐")
+        self.assertTrue(d["date"] and d["time"])
+        self.assertEqual(self.store.rows, [(
+            "๑๒๐", "สก 81201/45", "๒๗ พ.ย. ๒๕๖๙", "อบต.โพนทอง", "ขอความอนุเคราะห์ ใช้สถานที่", d["date"])])
+
+    def test_general_without_number_or_date(self):
+        r = self.web.post("/api/general/save", json={"sender": "นายอนุชา มีภูคำ", "doc_title": "ส่งแผนการสอน"})
+        self.assertEqual(r.status_code, 200, r.text)
+        no, doc_no, doc_date, *_ = self.store.rows[0]
+        self.assertEqual(doc_no, "-")
+        self.assertEqual(doc_date, core.get_thai_date())
+
+    def test_general_needs_sender_and_title(self):
+        for body in ({"doc_title": "เรื่อง"}, {"sender": "ใคร", "doc_title": "   "}, {}):
+            r = self.web.post("/api/general/save", json=body)
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.store.rows, [])
+
+    def test_general_needs_login(self):
+        r = TestClient(webmain.app).post("/api/general/save", json={"sender": "a", "doc_title": "b"})
+        self.assertIn(r.status_code, (401, 403))
+        self.assertEqual(self.store.rows, [])
+
     def test_page_needs_login(self):
         r = TestClient(webmain.app).get("/leave", follow_redirects=False)
         self.assertEqual(r.status_code, 302)

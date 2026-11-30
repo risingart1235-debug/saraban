@@ -827,7 +827,7 @@ async def api_stamp_save(request: Request, user: str = Depends(current_user)):
 
 
 # ==========================================================
-# โหมดที่ ๓ — ลงรับใบลา (ขอเลข/วันที่/เวลาไปเขียนบนกรอบลงรับของใบลาเอง)
+# โหมดที่ ๓ — ลงรับใบลา / เรื่องทั่วไป (ขอเลข/วันที่/เวลาไปเขียนบนกรอบลงรับของกระดาษเอง)
 # ==========================================================
 # ใช้เลขรับเดียวกับทะเบียนรับหนังสือ ไม่พิมพ์อะไรลงกระดาษ ไม่สร้างไฟล์ ไม่ส่ง LINE
 LEAVE_TEACHERS = [
@@ -881,6 +881,35 @@ async def api_leave_save(request: Request, user: str = Depends(current_user)):
     )
     return {"ok": True, "receipt_no": receipt_no, "date": date_str, "time": time_str,
             "teacher": teacher, "leave_type": leave_type, "doc_date": doc_date}
+
+
+# เรื่องทั่วไปที่เป็นกระดาษ (บันทึกข้อความ หนังสือที่มีคนถือมาส่ง ฯลฯ) — พิมพ์ ที่/จาก/เรื่อง เอง
+# ได้เลขรับ วันที่ เวลา ไปเขียนลงกระดาษเหมือนใบลา ไม่เรียก AI ไม่ส่ง LINE
+GENERAL_MAX = {"doc_no": 80, "sender": 150, "doc_title": 300}
+
+
+def _one_line(value, limit: int) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+@app.post("/api/general/save")
+async def api_general_save(request: Request, user: str = Depends(current_user)):
+    """ลงรับเรื่องทั่วไป: จองเลขรับ + ลงทะเบียน คืนเลขรับ วันที่ เวลา ไว้เขียนลงกระดาษ"""
+    d = await request.json()
+    f = {k: _one_line(d.get(k), n) for k, n in GENERAL_MAX.items()}
+    if not f["sender"]:
+        raise HTTPException(status_code=400, detail="กรุณาใส่ จาก (ผู้ส่ง/หน่วยงาน)")
+    if not f["doc_title"]:
+        raise HTTPException(status_code=400, detail="กรุณาใส่ เรื่อง")
+    doc_no = f["doc_no"] or "-"
+    doc_date = normalize_typed_date(d.get("doc_date", "")) or get_thai_date()
+    date_str, time_str = get_thai_date(), get_thai_time_rounded()
+    receipt_no = reserve_receipt_no(
+        doc_no=doc_no, doc_date=doc_date, sender=f["sender"],
+        doc_title=f["doc_title"], receive_date=date_str,
+    )
+    return {"ok": True, "receipt_no": receipt_no, "date": date_str, "time": time_str,
+            "doc_no": doc_no, "sender": f["sender"], "doc_title": f["doc_title"], "doc_date": doc_date}
 
 
 @app.get("/api/stamp/download/{day:path}/{name}")

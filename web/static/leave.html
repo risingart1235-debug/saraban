@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ลงรับใบลา</title>
+<title>ลงรับใบลา / เรื่องทั่วไป</title>
 <link rel="stylesheet" href="/static/style.css">
 <style>
   /* ปุ่มเลือก (ชื่อครู / ประเภทการลา) — กดเลือกได้ด้วยนิ้วเดียว */
@@ -37,6 +37,19 @@
   .result dt { color: #374151; font-size: 16px; }
   .result dd { margin: 0; font-size: 28px; font-weight: 700; color: var(--blue); }
 
+  /* สลับ ใบลา / เรื่องทั่วไป */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+  .tab {
+    min-height: 46px; border: 1px solid var(--purple); border-radius: 10px; background: #fff;
+    color: var(--purple); font-size: 16px; font-family: inherit; font-weight: 700; cursor: pointer;
+  }
+  .tab.on { background: var(--purple); color: #fff; }
+  .field { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #c9ced6;
+    border-radius: 8px; font-size: 16px; font-family: inherit; background: #fff; box-sizing: border-box; }
+  textarea.field { min-height: 80px; resize: vertical; }
+  label.lbl { display: block; margin: 10px 0 4px; font-weight: 700; }
+  label.lbl:first-of-type { margin-top: 0; }
+
   #savebar {
     position: sticky; bottom: 0;
     background: rgba(240,242,245,.97);
@@ -49,30 +62,49 @@
 <body>
 <header class="bar">
   <a href="/">‹ กลับ</a>
-  <h1>ลงรับใบลา</h1>
+  <h1 id="title">ลงรับใบลา</h1>
 </header>
 
 <div class="wrap">
   <div id="msg" class="hidden"></div>
 
   <div id="done" class="card hidden">
-    <h2>✅ ลงรับแล้ว — เขียนลงกรอบลงรับบนใบลา</h2>
+    <h2 id="doneTitle">✅ ลงรับแล้ว — เขียนลงกรอบลงรับบนใบลา</h2>
     <dl class="result">
       <dt>เลขที่รับ</dt><dd id="r_no"></dd>
       <dt>วันที่</dt><dd id="r_date"></dd>
       <dt>เวลา</dt><dd id="r_time"></dd>
     </dl>
     <p class="hint" id="r_who"></p>
-    <a class="btn grey" href="/leave" style="text-decoration:none;text-align:center;line-height:24px">ลงรับใบลาใบถัดไป</a>
+    <a class="btn grey" id="nextBtn" href="/leave" style="text-decoration:none;text-align:center;line-height:24px">ลงรับใบลาใบถัดไป</a>
   </div>
 
   <div id="app" class="hidden">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab on" id="tabLeave" role="tab">📝 ใบลา</button>
+      <button type="button" class="tab" id="tabGeneral" role="tab">📄 เรื่องทั่วไป</button>
+    </div>
+
     <div class="card">
       <div class="tiny">เลขรับที่จะได้ (ใช้เลขเดียวกับทะเบียนรับหนังสือ)</div>
       <div id="big">—</div>
     </div>
 
-    <div class="card">
+    <div id="general" class="card hidden">
+      <h2>📄 เรื่องที่รับ</h2>
+      <label class="lbl" for="g_sender">จาก (ผู้ส่ง/หน่วยงาน) *</label>
+      <input id="g_sender" class="field" list="g_senders" maxlength="150" placeholder="เช่น อบต.โพนทอง / ชื่อครู">
+      <datalist id="g_senders"></datalist>
+      <label class="lbl" for="g_title">เรื่อง *</label>
+      <textarea id="g_title" class="field" maxlength="300" placeholder="เช่น ขอความอนุเคราะห์สถานที่"></textarea>
+      <label class="lbl" for="g_no">ที่ (เลขที่หนังสือ — ไม่มีเว้นว่างไว้)</label>
+      <input id="g_no" class="field" maxlength="80" placeholder="เช่น สก 81201/123">
+      <label class="lbl" for="g_date">📅 ลงวันที่ (วันที่ในหนังสือ)</label>
+      <input id="g_date" type="date">
+      <p class="tiny">ไม่เรียก AI • ไม่ส่ง LINE • ได้เลขรับ/วันที่/เวลา ไปเขียนลงกระดาษ</p>
+    </div>
+
+    <div class="card leaveOnly">
       <h2>👤 ชื่อผู้ลา</h2>
       <button type="button" class="picker" id="pickTeacher" aria-expanded="false" aria-controls="teachers">
         <span id="teacherLabel">แตะเพื่อเลือกชื่อ</span><span class="arrow">▾</span>
@@ -80,12 +112,12 @@
       <div class="chips hidden" id="teachers"></div>
     </div>
 
-    <div class="card">
+    <div class="card leaveOnly">
       <h2>📋 ประเภทการลา</h2>
       <div class="chips three" id="types"></div>
     </div>
 
-    <div class="card">
+    <div class="card leaveOnly">
       <h2>📅 ลงวันที่ (วันที่เขียนใบลา)</h2>
       <input id="doc_date" type="date">
       <p class="tiny">ที่ = "-" · เรื่อง = ขออนุญาตลา… ลงทะเบียนให้เอง</p>
@@ -122,6 +154,23 @@ function show(kind, html) {
 }
 
 let teacher = '', leaveType = '';
+// ใบลา / เรื่องทั่วไป — เปิดตรงด้วย /leave?kind=general ได้
+let kind = new URLSearchParams(location.search).get('kind') === 'general' ? 'general' : 'leave';
+
+function setKind(k) {
+  kind = k;
+  const g = k === 'general';
+  $('tabLeave').classList.toggle('on', !g);
+  $('tabGeneral').classList.toggle('on', g);
+  $('general').classList.toggle('hidden', !g);
+  for (const el of document.querySelectorAll('.leaveOnly')) el.classList.toggle('hidden', g);
+  $('title').textContent = g ? 'ลงรับเรื่องทั่วไป' : 'ลงรับใบลา';
+  document.title = $('title').textContent;
+  $('msg').classList.add('hidden');
+  history.replaceState(null, '', g ? '/leave?kind=general' : '/leave');
+}
+$('tabLeave').onclick = () => setKind('leave');
+$('tabGeneral').onclick = () => setKind('general');
 
 function chips(box, items, onPick) {
   box.innerHTML = '';
@@ -158,6 +207,13 @@ async function start() {
       openTeachers(false);
     });
     chips($('types'), S.types, (v) => { leaveType = v; });
+    $('g_date').value = S.today;
+    for (const t of S.teachers) {               // จาก: พิมพ์เองได้ หรือเลือกชื่อครูจากรายการ
+      const o = document.createElement('option');
+      o.value = t;
+      $('g_senders').appendChild(o);
+    }
+    setKind(kind);
     $('app').classList.remove('hidden');
     $('savebar').classList.remove('hidden');
   } catch (e) {
@@ -165,7 +221,49 @@ async function start() {
   }
 }
 
+function finished(d, title, who, nextText, nextHref) {
+  $('msg').classList.add('hidden');
+  $('app').classList.add('hidden');
+  $('savebar').classList.add('hidden');
+  $('doneTitle').textContent = title;
+  $('r_no').textContent = d.receipt_no;
+  $('r_date').textContent = d.date;
+  $('r_time').textContent = d.time + ' น.';
+  $('r_who').textContent = who;
+  $('nextBtn').textContent = nextText;
+  $('nextBtn').href = nextHref;
+  $('done').classList.remove('hidden');
+  window.scrollTo({ top: 0 });
+}
+
+async function saveGeneral() {
+  const sender = $('g_sender').value.trim(), title = $('g_title').value.trim();
+  if (!sender) { show('err', 'กรุณาใส่ จาก (ผู้ส่ง/หน่วยงาน)'); $('g_sender').focus(); return; }
+  if (!title) { show('err', 'กรุณาใส่ เรื่อง'); $('g_title').focus(); return; }
+  const btn = $('save');
+  btn.disabled = true;
+  btn.textContent = 'กำลังลงรับ...';
+  try {
+    const r = await fetch('/api/general/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sender, doc_title: title, doc_no: $('g_no').value.trim(),
+                             doc_date: $('g_date').value }),
+    });
+    const d = await readJSON(r);
+    if (!r.ok || !d.ok) throw new Error(d.detail || 'ลงรับไม่สำเร็จ');
+    finished(d, '✅ ลงรับแล้ว — เขียนเลขรับ วันที่ เวลา ลงบนหนังสือ',
+             `ที่ ${d.doc_no} · จาก ${d.sender} · เรื่อง ${d.doc_title} · ลงวันที่ ${d.doc_date}`,
+             'ลงรับเรื่องถัดไป', '/leave?kind=general');
+  } catch (e) {
+    show('err', 'ลงรับไม่สำเร็จ: ' + esc(e.message));
+    btn.disabled = false;
+    btn.textContent = '🔢 ขอเลขรับ';
+  }
+}
+
 $('save').onclick = async () => {
+  if (kind === 'general') return saveGeneral();
   if (!teacher) { show('err', 'กรุณาเลือกชื่อผู้ลา'); openTeachers(true); return; }
   if (!leaveType) { show('err', 'กรุณาเลือกประเภทการลา'); return; }
   const btn = $('save');
@@ -179,15 +277,9 @@ $('save').onclick = async () => {
     });
     const d = await readJSON(r);
     if (!r.ok || !d.ok) throw new Error(d.detail || 'ลงรับไม่สำเร็จ');
-    $('msg').classList.add('hidden');
-    $('app').classList.add('hidden');
-    $('savebar').classList.add('hidden');
-    $('r_no').textContent = d.receipt_no;
-    $('r_date').textContent = d.date;
-    $('r_time').textContent = d.time + ' น.';
-    $('r_who').textContent = `${d.teacher} · ขออนุญาตลา${d.leave_type} · ลงวันที่ ${d.doc_date}`;
-    $('done').classList.remove('hidden');
-    window.scrollTo({ top: 0 });
+    finished(d, '✅ ลงรับแล้ว — เขียนลงกรอบลงรับบนใบลา',
+             `${d.teacher} · ขออนุญาตลา${d.leave_type} · ลงวันที่ ${d.doc_date}`,
+             'ลงรับใบลาใบถัดไป', '/leave');
   } catch (e) {
     show('err', 'ลงรับไม่สำเร็จ: ' + esc(e.message));
     btn.disabled = false;
