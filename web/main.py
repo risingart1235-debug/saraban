@@ -1785,4 +1785,23 @@ def _keep_awake():
     threading.Thread(target=loop, name="saraban-keep-awake", daemon=True).start()
 
 
+@app.on_event("startup")
+def _log_egress():
+    """บน Render: บอกใน log ว่าเครื่องออกเน็ตด้วย IP อะไร ประเทศไหน — Gemini ตัดสิน "User location
+    is not supported" จาก IP ขาออกนี้ (เครื่องอยู่ Singapore แต่ Google อาจเห็นเป็นที่อื่น)"""
+    if not AWAKE_URL:
+        return
+
+    def check():
+        try:
+            import requests as _rq
+            d = _rq.get("https://ipinfo.io/json", timeout=15).json()
+            print(f"IP ขาออกของเซิร์ฟเวอร์: {d.get('ip')} {d.get('city')} {d.get('region')} "
+                  f"{d.get('country')} ({d.get('org')})", flush=True)
+        except Exception as e:
+            print(f"ตรวจ IP ขาออกไม่สำเร็จ: {type(e).__name__}: {e}", flush=True)
+
+    threading.Thread(target=check, name="saraban-egress", daemon=True).start()
+
+
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
