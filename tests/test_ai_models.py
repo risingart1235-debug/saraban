@@ -58,6 +58,12 @@ def bad_key():
         "message": "API key not valid. Please pass a valid API key."}})
 
 
+def not_here():
+    return genai_errors.ClientError(400, {"error": {
+        "code": 400, "status": "FAILED_PRECONDITION",
+        "message": "User location is not supported for the API use."}})
+
+
 class FakeClient:
     """models: name -> list of things to answer in turn (an exception, or the text)"""
 
@@ -150,6 +156,14 @@ class ModelChoiceTests(unittest.TestCase):
         text = self.read(ai)[0]
         self.assertEqual(ai.calls, ["gemini-flash-latest"])
         self.assertIn("API Key", text)
+
+    def test_a_blocked_location_stops_at_once_and_says_how_to_fix_it(self):
+        ai = FakeClient({"gemini-flash-latest": [not_here()], "gemini-2.5-flash": [ANSWER]})
+        text = self.read(ai)[0]
+        self.assertEqual(ai.calls, ["gemini-flash-latest"])          # every model is blocked the same way
+        self.assertIn(core.AI_FAILED, text)
+        self.assertIn("billing", text)
+        self.assertEqual(core.ai_error_kind(not_here()), "location")
 
     def test_nothing_left_anywhere_says_how_to_fix_it(self):
         ai = FakeClient({}, listed=[("gemini-2.5-flash", ["generateContent"])])

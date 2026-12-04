@@ -580,7 +580,7 @@ _NOT_FOR_READING = ("lite", "image", "tts", "audio", "live", "embed", "thinking"
 
 
 def ai_error_kind(e) -> str:
-    """ชนิดความผิดพลาดจาก Gemini: gone (รุ่นถูกปิด) busy (ไม่ว่าง ลองใหม่ได้) quota auth other
+    """ชนิดความผิดพลาดจาก Gemini: gone (รุ่นถูกปิด) busy (ไม่ว่าง ลองใหม่ได้) quota auth location other
 
     ของเดิมเหมาว่าข้อความไหนมีคำว่า model คือ "ไม่พบโมเดล" ทั้งที่ 503
     "The model is overloaded" (คนใช้เยอะ รอแป๊บเดียวก็หาย) ก็มีคำนั้น
@@ -588,6 +588,8 @@ def ai_error_kind(e) -> str:
     code = getattr(e, "code", None)
     status = str(getattr(e, "status", "") or "").upper()
     text = str(e).lower()
+    if "location is not supported" in text:
+        return "location"        # Google ไม่ให้ใช้ Gemini จากประเทศ/ที่ตั้งของเครื่องที่เรียก (400 FAILED_PRECONDITION)
     if "no longer available" in text or (
             "model" in text and ("not available" in text or "not supported" in text)):
         return "gone"
@@ -671,7 +673,7 @@ def _ai_generate(ai, contents):
             response = _ai_call(lambda: ai.models.generate_content(model=model, contents=contents))
         except Exception as e:
             last = e
-            if ai_error_kind(e) in ("auth", "other"):
+            if ai_error_kind(e) in ("auth", "location", "other"):
                 raise
             continue
         if model != _ai_model:
@@ -685,6 +687,8 @@ _AI_REASON = {
     "busy": "AI ของ Google ไม่ว่าง (คนใช้เยอะ) — รอสักครู่แล้วให้ AI อ่านใหม่",
     "quota": "โควต้า/วงเงินของ Gemini หมด — ตรวจสอบที่ Google AI Studio/Cloud Billing",
     "auth": "API Key ไม่ถูกต้อง/ไม่มีสิทธิ์ — ตรวจสอบที่ ⚙️ ตั้งค่า",
+    "location": "Google ไม่ให้ใช้ Gemini จากที่ตั้งของเซิร์ฟเวอร์ — ผูกบัญชีจ่ายเงิน (billing) ให้ API Key "
+                "ที่ Google AI Studio หรือย้ายเซิร์ฟเวอร์ไปภูมิภาค Singapore",
 }
 
 
