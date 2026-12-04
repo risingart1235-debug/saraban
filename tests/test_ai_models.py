@@ -193,6 +193,25 @@ class ModelChoiceTests(unittest.TestCase):
                 patch.object(core, "GEMINI_API_KEY", "gkey"), patch.object(core, "client", None):
             self.assertFalse(core.get_ai_client().vertexai)
 
+    def test_vertex_finds_a_live_model_although_it_lists_no_actions(self):
+        ai = FakeClient({"gemini-3.8-flash": [ANSWER]},
+                        listed=[("gemini-3.8-flash", []), ("gemini-3.8-pro", []), ("text-embedding-9", [])])
+        ai.vertexai = True
+        pdf = os.path.join(os.path.dirname(__file__), "_vertex2.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4 test")
+        self.addCleanup(os.remove, pdf)
+        with patch.object(core, "get_ai_client", return_value=ai):
+            self.assertNotIn(core.AI_FAILED, core.generate_kasien_text(pdf)[0])
+        self.assertEqual(ai.calls[-1], "gemini-3.8-flash")
+
+    def test_vertex_uses_the_global_location_when_the_project_is_set(self):
+        env = {"SARABAN_VERTEX_API_KEY": "vkey", "SARABAN_VERTEX_PROJECT": "123", "SARABAN_VERTEX_LOCATION": ""}
+        with patch.dict(os.environ, env), patch.object(core, "client", None):
+            api = core.get_ai_client()._api_client
+            self.assertEqual((api.project, api.location), ("123", "global"))
+            self.assertEqual(api._http_options.base_url, "https://aiplatform.googleapis.com/")
+
     def test_nothing_left_anywhere_says_how_to_fix_it(self):
         ai = FakeClient({}, listed=[("gemini-2.5-flash", ["generateContent"])])
         text, sig, *_ = self.read(ai)

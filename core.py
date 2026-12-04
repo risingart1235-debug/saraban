@@ -300,8 +300,16 @@ def get_ai_client():
     if client is None and ai_configured():
         try:
             vkey = vertex_api_key()
-            client = (genai.Client(vertexai=True, api_key=vkey) if vkey
-                      else genai.Client(api_key=GEMINI_API_KEY))
+            if vkey:
+                # ไม่บอกโปรเจกต์ Google เลือกภูมิภาคให้เอง (asia-southeast1) ซึ่งไม่มีรุ่นใหม่ — Gemini 3.x
+                # อยู่แค่ "global" และ 2.5 ถูกปิดบน Vertex แล้ว (ต.ค. ๒๕๖๙) จะใช้ global ต้องบอกเลขโปรเจกต์ด้วย
+                project = os.environ.get("SARABAN_VERTEX_PROJECT", "").strip()
+                where = ({"project": project,
+                          "location": os.environ.get("SARABAN_VERTEX_LOCATION", "").strip() or "global"}
+                         if project else {})
+                client = genai.Client(vertexai=True, api_key=vkey, **where)
+            else:
+                client = genai.Client(api_key=GEMINI_API_KEY)
         except Exception:
             client = None
     return client
@@ -641,10 +649,12 @@ def _model_candidates() -> list:
 def _discover_models(ai) -> list:
     """ถาม Google ว่าตอนนี้มีรุ่นไหนให้ใช้ — ตระกูล Flash ที่ตอบเป็นข้อความได้ รุ่นจริงใหม่สุดก่อน รุ่นทดลองไว้ท้าย"""
     found = set()
+    vertex = bool(getattr(ai, "vertexai", False))
     for m in ai.models.list():
         name = str(getattr(m, "name", "") or "").split("/")[-1]
         actions = getattr(m, "supported_actions", None) or []
-        if "generateContent" in actions and "flash" in name \
+        # Vertex ไม่บอก supported_actions ของรุ่นพื้นฐาน — ถือว่ารุ่น Flash ตอบข้อความได้
+        if ("generateContent" in actions or (vertex and not actions)) and "flash" in name \
                 and not any(x in name for x in _NOT_FOR_READING):
             found.add(name)
 
