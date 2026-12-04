@@ -686,8 +686,11 @@ def _ai_generate(ai, contents):
                 raise last
             discovered = True
             try:
-                queue_ = [m for m in _discover_models(ai) if m not in tried][:4]
-            except Exception:
+                found = _discover_models(ai)
+                print(f"AI หารุ่นที่ยังเปิดอยู่: {', '.join(found) or '(ไม่เจอรุ่น Flash)'}", flush=True)
+                queue_ = [m for m in found if m not in tried][:4]
+            except Exception as e:
+                print(f"AI ถามรายชื่อรุ่นไม่สำเร็จ: {type(e).__name__}: {str(e)[:300]}", flush=True)
                 raise last
             if not queue_:
                 raise last
