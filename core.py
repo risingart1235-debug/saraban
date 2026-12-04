@@ -693,7 +693,8 @@ def _ai_generate(ai, contents):
                 raise
             continue
         if model != _ai_model:
-            print(f"AI อ่านหนังสือด้วยรุ่น {model}")
+            print(f"AI อ่านหนังสือด้วยรุ่น {model} ผ่าน {'Vertex AI' if getattr(ai, 'vertexai', False) else 'Gemini API'}",
+                  flush=True)
         _ai_model = model
         return response
 
@@ -773,7 +774,8 @@ def generate_kasien_text(pdf_path):
         except Exception:
             pass
         # ข้อความเต็มขึ้นใน log ของ Render ด้วย (ai_error.log อยู่ในเครื่อง เปิดดูจากข้างนอกไม่ได้)
-        print(f"AI อ่านหนังสือไม่สำเร็จ ({ai_error_kind(e)}) {type(e).__name__}: "
+        via = "Vertex AI" if vertex_api_key() else "Gemini API"
+        print(f"AI อ่านหนังสือไม่สำเร็จ [{via}] ({ai_error_kind(e)}) {type(e).__name__}: "
               + str(e).replace("\n", " ")[:400], flush=True)
         reason = _AI_REASON.get(ai_error_kind(e)) or str(e).replace("\n", " ")[:90]
         return (f"เรียน ผอ.โรงเรียนบ้านโพนทองประชาอุทิศ\n({AI_FAILED} {reason})\nเพื่อโปรดทราบ",
