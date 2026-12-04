@@ -279,13 +279,29 @@ def apply_config():
 
 client = None
 
+
+def vertex_api_key():
+    """API Key ของ Vertex AI (express mode) — ตั้งไว้ใช้ Gemini ผ่าน Google Cloud แทน Gemini API ตรง
+
+    ธ.ค. ๒๕๖๙ Gemini API ตอบ "User location is not supported" ให้เซิร์ฟเวอร์ Render สิงคโปร์
+    (ทั้งที่ผูก billing แล้ว — Google ระบุตำแหน่ง IP ของ Render ผิด) Vertex AI เป็นบริการคลาวด์
+    ตั้ง SARABAN_VERTEX_API_KEY แล้วใช้ตัวนี้ก่อน ลบทิ้งก็กลับไปใช้ SARABAN_GEMINI_API_KEY เหมือนเดิม"""
+    return os.environ.get("SARABAN_VERTEX_API_KEY", "").strip()
+
+
+def ai_configured() -> bool:
+    return bool(vertex_api_key() or GEMINI_API_KEY)
+
+
 def get_ai_client():
     """สร้าง Gemini client ตอนจะใช้จริงครั้งแรกเท่านั้น
     (เดิมสร้างตอนเปิดโปรแกรม ทำให้ต้องรอโหลด google.genai ~๒ วินาทีทุกครั้ง)"""
     global client
-    if client is None and GEMINI_API_KEY:
+    if client is None and ai_configured():
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            vkey = vertex_api_key()
+            client = (genai.Client(vertexai=True, api_key=vkey) if vkey
+                      else genai.Client(api_key=GEMINI_API_KEY))
         except Exception:
             client = None
     return client
@@ -697,7 +713,13 @@ def generate_kasien_text(pdf_path):
         ai = get_ai_client()
         if ai is None:
             raise RuntimeError("ยังไม่ได้ตั้ง API Key ของ Gemini")
-        sample_file = _ai_call(lambda: ai.files.upload(file=pdf_path))
+        if getattr(ai, "vertexai", False):
+            # Vertex ไม่มีที่ฝากไฟล์ (files.upload) แบบ Gemini API — ส่ง PDF ไปในคำขอเลย (หนังสือไม่กี่ MB)
+            from google.genai import types as _gt
+            with open(pdf_path, "rb") as f:
+                sample_file = _gt.Part.from_bytes(data=f.read(), mime_type="application/pdf")
+        else:
+            sample_file = _ai_call(lambda: ai.files.upload(file=pdf_path))
         prompt = """
         อ่านหนังสือราชการฉบับนี้ แล้วทำหน้าที่เป็นผู้ช่วยธุรการโรงเรียน โดยต้องวิเคราะห์และสกัดข้อมูลดังนี้:
         

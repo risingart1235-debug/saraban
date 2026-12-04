@@ -1279,7 +1279,7 @@ def _ai_ok(result) -> bool:
 
 
 def _ai_enabled() -> bool:
-    return bool(getattr(core, "GEMINI_API_KEY", ""))
+    return core.ai_configured()
 
 
 def _ai_pdf_for(pdf: str, main_pages, dest_dir: str) -> str:

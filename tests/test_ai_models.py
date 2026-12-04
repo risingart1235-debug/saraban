@@ -165,6 +165,34 @@ class ModelChoiceTests(unittest.TestCase):
         self.assertIn("billing", text)
         self.assertEqual(core.ai_error_kind(not_here()), "location")
 
+    def test_vertex_sends_the_pdf_inside_the_request(self):
+        """Vertex AI has no file upload: the letter goes in the request itself"""
+        ai = FakeClient({"gemini-flash-latest": [ANSWER]})
+        ai.vertexai = True
+        ai.files = None                                      # files.upload would fail on Vertex
+        sent = []
+        real = ai.generate
+        ai.models.generate_content = lambda model, contents: (sent.append(contents), real(model, contents))[1]
+        pdf = os.path.join(os.path.dirname(__file__), "_vertex.pdf")
+        with open(pdf, "wb") as f:
+            f.write(b"%PDF-1.4 test")
+        self.addCleanup(os.remove, pdf)
+        with patch.object(core, "get_ai_client", return_value=ai):
+            text = core.generate_kasien_text(pdf)[0]
+        self.assertNotIn(core.AI_FAILED, text)
+        part = sent[0][0]
+        self.assertEqual((part.inline_data.mime_type, part.inline_data.data), ("application/pdf", b"%PDF-1.4 test"))
+
+    def test_vertex_key_is_used_first(self):
+        with patch.dict(os.environ, {"SARABAN_VERTEX_API_KEY": "vkey"}), \
+                patch.object(core, "GEMINI_API_KEY", "gkey"), patch.object(core, "client", None):
+            ai = core.get_ai_client()
+            self.assertTrue(ai.vertexai)
+            self.assertTrue(core.ai_configured())
+        with patch.dict(os.environ, {"SARABAN_VERTEX_API_KEY": ""}), \
+                patch.object(core, "GEMINI_API_KEY", "gkey"), patch.object(core, "client", None):
+            self.assertFalse(core.get_ai_client().vertexai)
+
     def test_nothing_left_anywhere_says_how_to_fix_it(self):
         ai = FakeClient({}, listed=[("gemini-2.5-flash", ["generateContent"])])
         text, sig, *_ = self.read(ai)

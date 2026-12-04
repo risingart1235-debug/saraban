@@ -157,6 +157,7 @@ Dockerfile ลง `tesseract-ocr-tha` ไว้แล้ว — ไม่มี�
 | `SARABAN_WORK` | ใส่ `/tmp` — ที่เขียนไฟล์ชั่วคราว |
 | `SARABAN_OUTPUT` | ใส่ `/tmp/out` — ที่พักไฟล์ PDF ก่อนส่งขึ้น Drive |
 | `SARABAN_GEMINI_API_KEY` | กุญแจ Gemini (AI อ่านหนังสือ) |
+| `SARABAN_VERTEX_API_KEY` | (ไม่บังคับ) กุญแจ Vertex AI express mode — ตั้งไว้ใช้ Gemini ผ่าน Google Cloud แทน ตอน Gemini API ตอบ "User location is not supported" (ธ.ค. ๒๕๖๙ เจอกับ Render สิงคโปร์) ลบทิ้งก็กลับไปใช้ `SARABAN_GEMINI_API_KEY` |
 
 > **รุ่นของ AI** — ไม่ต้องตั้ง ระบบลองตามลำดับ `gemini-flash-latest` (ชื่อกลางที่ Google ชี้ไปรุ่น Flash
 > ล่าสุดให้เอง) → `gemini-2.5-flash` ถูกปิดหมดก็ถาม Google ว่ามีรุ่น Flash ไหนเหลือแล้วใช้รุ่นใหม่สุด
