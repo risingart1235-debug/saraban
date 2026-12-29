@@ -62,7 +62,8 @@
   .ov { position:absolute; cursor:grab; touch-action:none; }
   .ov img { width:100%; display:block; pointer-events:none }
   .ov.sel { outline:2px dashed #e91e63; outline-offset:2px }
-  .ov.dragging { filter:drop-shadow(0 4px 10px rgba(0,0,0,.45)); z-index:20 }
+  .ov.dragging { z-index:20; will-change:transform; box-shadow:0 4px 14px rgba(0,0,0,.35) }
+  /* ลากด้วย transform (ไม่ใช้ filter:drop-shadow) — มือถือไม่ต้องวาดเงาใหม่ทุกครั้งที่นิ้วขยับ ลากลื่น */
   /* ไฮไลท์ชื่อโรงเรียน — คูณสีแบบเดียวกับที่ป้ายลงไฟล์จริง ตัวหนังสือใต้แถบยังดำชัด */
   .page .hl { position:absolute; background:#ffeb3b; mix-blend-mode:multiply; pointer-events:none }
   .page .hl.off { display:none }
@@ -741,51 +742,72 @@ function objOf(id) {
 const isBox = (id) => id !== 'stamp' && id !== 'sig';
 
 // ---------- ลากด้วยนิ้ว (ข้ามหน้าได้) ----------
+// นิ้วขยับถี่กว่าจอวาด (มือถือส่ง pointermove ๑๒๐ ครั้ง/วินาที) — เก็บตำแหน่งนิ้วไว้ แล้วขยับกล่อง
+// ครั้งเดียวต่อเฟรม ด้วย transform (ไม่ต้องจัดหน้าใหม่) ปล่อยนิ้วแล้วค่อยเขียนตำแหน่งจริงลง left/top
 let drag = null;
 function onDown(e) {
   const id = e.currentTarget.dataset.id;
   select(id);
   e.preventDefault();
-  e.currentTarget.setPointerCapture(e.pointerId);
-  e.currentTarget.classList.add('dragging');
-  drag = { id, x: e.clientX, y: e.clientY };
-  e.currentTarget.addEventListener('pointermove', onMove);
-  const up = (ev) => {
-    ev.currentTarget.classList.remove('dragging');
-    ev.currentTarget.removeEventListener('pointermove', onMove);
+  const el = e.currentTarget, o = objOf(id);
+  el.setPointerCapture(e.pointerId);
+  el.classList.add('dragging');
+  drag = { id, el, pid: e.pointerId, x: e.clientX, y: e.clientY, ex: e.clientX, ey: e.clientY,
+           base: { left: o.left_cm, top: o.top_cm }, raf: 0 };
+  el.addEventListener('pointermove', onMove);
+  const up = () => {
+    if (!drag) return;
+    if (drag.raf) cancelAnimationFrame(drag.raf);
+    dragFrame();
+    el.classList.remove('dragging');
+    el.removeEventListener('pointermove', onMove);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    el.style.transform = '';
+    posOverlay(o);
     drag = null;
     if (D.boxes[0] && id === D.boxes[0].id) kasienNote(null);   // ย้ายเองแล้ว ไม่ต้องเตือนต่อ
     showLine();
   };
-  e.currentTarget.addEventListener('pointerup', up, { once: true });
-  e.currentTarget.addEventListener('pointercancel', up, { once: true });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
 }
 
 function onMove(e) {
   if (!drag) return;
-  const o = objOf(drag.id);
-  const rect = o._el.parentElement.getBoundingClientRect();
+  drag.ex = e.clientX; drag.ey = e.clientY;
+  if (!drag.raf) drag.raf = requestAnimationFrame(dragFrame);
+}
+
+function dragFrame() {
+  if (!drag) return;
+  drag.raf = 0;
+  const o = objOf(drag.id), el = drag.el;
+  const rect = el.parentElement.getBoundingClientRect();
   const cmPerPx = pageSize(o.page).w / D.cm / rect.width;
-  o.left_cm += (e.clientX - drag.x) * cmPerPx;
-  o.top_cm  += (e.clientY - drag.y) * cmPerPx;
-  drag.x = e.clientX; drag.y = e.clientY;
+  o.left_cm += (drag.ex - drag.x) * cmPerPx;
+  o.top_cm  += (drag.ey - drag.y) * cmPerPx;
+  drag.x = drag.ex; drag.y = drag.ey;
 
   // ลากข้ามไปหน้าอื่น — ดูว่าปลายนิ้วอยู่เหนือหน้าไหน (ข้ามปุ่มแทรกหน้ากระดาษเปล่าที่คั่นอยู่)
   for (const p of $('pages').querySelectorAll('.page')) {
+    if (p === el.parentElement) continue;
     const r = p.getBoundingClientRect();
-    if (e.clientY >= r.top && e.clientY <= r.bottom) {
+    if (drag.ey >= r.top && drag.ey <= r.bottom) {
       const ni = +p.dataset.index;
-      if (ni !== o.page) {
-        o.page = ni; p.appendChild(o._el);
-        // ย้ายกล่องไปอยู่หน้าใหม่ = ถอดออกจากหน้าเดิม เบราว์เซอร์จะปล่อยการจับนิ้วทิ้ง
-        // ต้องจับใหม่ ไม่งั้นลากข้ามได้แค่หน้าเดียวแล้วกล่องหยุดตามนิ้ว (ปล่อยนิ้วก็ไม่รู้ตัว)
-        o._el.setPointerCapture(e.pointerId);
-        o.top_cm = (e.clientY - r.top) / r.height * pageSize(ni).h / D.cm;
-      }
-      break;
+      o.page = ni; p.appendChild(el);
+      // ย้ายกล่องไปอยู่หน้าใหม่ = ถอดออกจากหน้าเดิม เบราว์เซอร์จะปล่อยการจับนิ้วทิ้ง
+      // ต้องจับใหม่ ไม่งั้นลากข้ามได้แค่หน้าเดียวแล้วกล่องหยุดตามนิ้ว (ปล่อยนิ้วก็ไม่รู้ตัว)
+      try { el.setPointerCapture(drag.pid); } catch (err) { /* ปล่อยนิ้วไปแล้ว */ }
+      o.top_cm = (drag.ey - r.top) / r.height * pageSize(ni).h / D.cm;
+      clamp(o); el.style.transform = ''; posOverlay(o);
+      drag.base = { left: o.left_cm, top: o.top_cm };
+      return;
     }
   }
-  clamp(o); posOverlay(o);
+  clamp(o);
+  const px = 1 / cmPerPx;
+  el.style.transform = `translate3d(${(o.left_cm - drag.base.left) * px}px,${(o.top_cm - drag.base.top) * px}px,0)`;
 }
 
 function clamp(o) {
